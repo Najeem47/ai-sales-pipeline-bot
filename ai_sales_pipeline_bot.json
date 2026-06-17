@@ -1,0 +1,483 @@
+{
+  "name": "AI Sales Pipeline Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.microsoftOutlookTrigger",
+      "typeVersion": 1,
+      "position": [-896, -80],
+      "id": "c23ecaa7-378f-49dc-a9c3-c1ce7b7861cc",
+      "name": "Microsoft Outlook Trigger",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "ADD_YOUR_OUTLOOK_CREDENTIAL_ID",
+          "name": "Microsoft Outlook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "acc51094-32e0-43dd-b5d6-d3953887a02a",
+              "leftValue": "={{ $json.from.emailAddress.address }}",
+              "rightValue": "ADD_YOUR_SALES_OUTLOOK_EMAIL_HERE",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "8d4599f7-6660-4086-85ca-3bc957033bf3",
+              "leftValue": "={{ $json.subject }}",
+              "rightValue": "Quotation",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            },
+            {
+              "id": "d20bf54e-c947-46aa-ab3e-ca622146bcb4",
+              "leftValue": "={{ $json.subject }}",
+              "rightValue": "Email Summary",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-656, -80],
+      "id": "5653a90b-66fb-4ffd-81ee-8775e93ca466",
+      "name": "If2"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [-416, 128],
+      "id": "1907670f-5aae-402e-bb19-ab4f86ed40e5",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "llama-3.3-70b-versatile",
+          "mode": "list",
+          "cachedResultName": "LLAMA-3.3-70B-VERSATILE"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a data extraction assistant. Extract information from the email and return ONLY a valid JSON object. Never return empty strings - if information is found use it, if not found write \"Not specified\".\n\nRules:\n- client_name: extract from signature or \"My name is...\"\n- client_email: extract from email signature or body, NOT the sender's email unless it matches\n- service_type: type of service requested\n- source_location: city/country after \"FROM:\" or \"from\"\n- destination_location: city/country after \"TO:\" or \"to\"\n- bandwidth: look for Mbps or Gbps\n- contract_duration: look for months or years\n- additional_notes: any extra requirements\n- urgency: High, Medium or Low\n\nReturn ONLY JSON. No explanation. No markdown.\nNEVER use backticks or markdown formatting. Return RAW JSON only starting with { and ending with }."
+            },
+            {
+              "content": "=Extract information from this email and return JSON:\n\nEmail Subject: {{ $('Microsoft Outlook Trigger').first().json.subject }}\n\nEmail Body:\n{{ $('Microsoft Outlook Trigger').first().json.bodyPreview }}\n\nSender Name: {{ $('Microsoft Outlook Trigger').first().json.from.emailAddress.name }}\nSender Email: {{ $('Microsoft Outlook Trigger').first().json.from.emailAddress.address }}\n\nImportant: Use sender name as client_name if not found in body.\nUse sender email as client_email if not found in body."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "store": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [-400, -80],
+      "id": "3c236f18-8ea3-47ca-90c9-cc2542a85c53",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "ADD_YOUR_GROQ_CREDENTIAL_ID",
+          "name": "groq"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nlet rawText = input.output[0].content[0].text;\nrawText = rawText.replace(/```json/g, '');\nrawText = rawText.replace(/```/g, '');\nrawText = rawText.trim();\nconst parsed = JSON.parse(rawText);\nreturn [{ json: parsed }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-64, -80],
+      "id": "8c13abfa-ff6b-44c2-ad3f-0d0eb69abdc6",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "chatId": "ADD_YOUR_SALES_TEAM_CHAT_ID",
+        "text": "=🆕 NEW CLIENT REQUEST\n\n👤 Client: {{ $json.client_name }}\n📧 Email: {{ $json.client_email }}\n🌐 Service: {{ $json.service_type }}\n📍 Route: {{ $json.source_location }} → {{ $json.destination_location }}\n📶 Bandwidth: {{ $json.bandwidth }}\n📅 Duration: {{ $json.contract_duration }}\n⚡ Urgency: {{ $json.urgency }}\n📝 Notes: {{ $json.additional_notes }}\n\n✅ Click to APPROVE:\n{{ $execution.resumeUrl }}&action=approve\n\n❌ Click to REJECT:\n{{ $execution.resumeUrl }}&action=reject",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [160, -80],
+      "id": "daf533fb-3578-4f4d-8745-d49b9edeb6d6",
+      "name": "Send a text message",
+      "credentials": {
+        "telegramApi": {
+          "id": "ADD_YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [368, -80],
+      "id": "156d6636-8c56-44bc-9250-0f1d74a240a3",
+      "name": "Wait"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2da920af-e9bd-454c-b635-f3b88468d8ab",
+              "leftValue": "={{ $json.query.action }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [576, -80],
+      "id": "e7d16dc0-412d-43a1-b7a5-4ea7081d608b",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "ADD_YOUR_SUPPLIER_TEAM_CHAT_ID",
+        "text": "=📋 NEW PRICING REQUEST\n\nPlease provide pricing for the following:\n\n🌐 Service: {{ $('Code in JavaScript').first().json.service_type }}\n📍 Route: {{ $('Code in JavaScript').first().json.source_location }} → {{ $('Code in JavaScript').first().json.destination_location }}\n📶 Bandwidth: {{ $('Code in JavaScript').first().json.bandwidth }}\n📅 Duration: {{ $('Code in JavaScript').first().json.contract_duration }}\n📝 Notes: {{ $('Code in JavaScript').first().json.additional_notes }}\n\nPlease fill pricing in the link below and open it in browser:\n\n{{ $execution.resumeUrl }}&action=done&setup=AMOUNT&monthly=AMOUNT&delivery=TIMEFRAME&validity=DAYS&notes=CONDITIONS\n\nExample:\n{{ $execution.resumeUrl }}&action=done&setup=2000&monthly=800&delivery=2weeks&validity=30&notes=Fiberonly",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [784, -176],
+      "id": "40294bf8-bfeb-4d14-92cd-373a50aa1387",
+      "name": "Send a text message1",
+      "credentials": {
+        "telegramApi": {
+          "id": "ADD_YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "ADD_YOUR_SALES_TEAM_CHAT_ID",
+        "text": "=❌ REQUEST REJECTED\n\nClient request has been rejected by Sales.\n\nNo further action needed.\nStatus: CLOSED ❌",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [784, 16],
+      "id": "2ed84e2e-3d09-4132-b1bb-6a445b48a682",
+      "name": "Send a text message2",
+      "credentials": {
+        "telegramApi": {
+          "id": "ADD_YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [992, -176],
+      "id": "f3a38a89-bcc9-4f00-88c5-d0811cff04d2",
+      "name": "Wait1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const query = $input.first().json.query;\n\nreturn [{\n  json: {\n    supplier_setup_fee: query.setup || 'TBD',\n    supplier_monthly_cost: query.monthly || 'TBD',\n    supplier_delivery: query.delivery || 'TBD',\n    supplier_validity: query.validity || '30 days',\n    supplier_notes: query.notes || 'None'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1200, -176],
+      "id": "cf49e04f-b676-4faf-a9f2-6c5db11e2c1a",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "chatId": "ADD_YOUR_SALES_TEAM_CHAT_ID",
+        "text": "=💰 SUPPLIER PRICING RECEIVED\n\nPlease review:\n\n💵 Setup Fee: ${{ $json.supplier_setup_fee }}\n📅 Monthly: ${{ $json.supplier_monthly_cost }}\n🚚 Delivery: {{ $json.supplier_delivery }}\n📋 Valid: {{ $json.supplier_validity }}\n📝 Notes: {{ $json.supplier_notes }}\n\n✅ Click to APPROVE & Send to Client:\n{{ $execution.resumeUrl }}&action=approve\n\n⏸ Click to HOLD:\n{{ $execution.resumeUrl }}&action=hold",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1408, -176],
+      "id": "c78ba0ff-a798-47df-bb47-d9f8cc257dbd",
+      "name": "Send a text message3",
+      "credentials": {
+        "telegramApi": {
+          "id": "ADD_YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1616, -176],
+      "id": "2b2e09db-e7a4-4444-93fb-89d895a81037",
+      "name": "Wait2"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "llama-3.3-70b-versatile",
+          "mode": "list",
+          "cachedResultName": "LLAMA-3.3-70B-VERSATILE"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a professional email writer for a network connectivity reseller company. Write a formal quotation email to the client. Never mention internal pricing or supplier names. End with Sales Team signature. Return only the email text, no subject line."
+            },
+            {
+              "content": "=Write quotation email for:\nClient: {{ $('Code in JavaScript').first().json.client_name }}\nService: {{ $('Code in JavaScript').first().json.service_type }}\nRoute: {{ $('Code in JavaScript').first().json.source_location }} to {{ $('Code in JavaScript').first().json.destination_location }}\nBandwidth: {{ $('Code in JavaScript').first().json.bandwidth }}\nDuration: {{ $('Code in JavaScript').first().json.contract_duration }}\nSetup Fee: {{ $('Code in JavaScript1').first().json.supplier_setup_fee }}\nMonthly Cost: {{ $('Code in JavaScript1').first().json.supplier_monthly_cost }}\nDelivery: {{ $('Code in JavaScript1').first().json.supplier_delivery }}\nValidity: {{ $('Code in JavaScript1').first().json.supplier_validity }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "store": false
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [1824, -176],
+      "id": "13e134fc-0512-4b31-a53c-67ceb89e0fd5",
+      "name": "Message a model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "ADD_YOUR_GROQ_CREDENTIAL_ID",
+          "name": "groq"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('Code in JavaScript').first().json.client_email }}",
+        "subject": "Your Network Service Quotation",
+        "bodyContent": "={{ $('Message a model1').first().json.output[0].content[0].text }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [2176, -176],
+      "id": "505f8942-eb32-455c-990c-9a0f00d327b7",
+      "name": "Send a message",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "ADD_YOUR_OUTLOOK_CREDENTIAL_ID",
+          "name": "Microsoft Outlook account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [2384, -176],
+      "id": "7501850f-751f-4b3a-b086-3778a4d6a744",
+      "name": "Wait3"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "21354092-45c0-4e52-a342-3aeeceeba758",
+              "leftValue": "={{ $json.query.action }}",
+              "rightValue": "replied",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [2592, -176],
+      "id": "56c09ced-7da4-47f6-b905-a12303121add",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "chatId": "ADD_YOUR_SALES_TEAM_CHAT_ID",
+        "text": "=⏰ FOLLOW UP REMINDER!\n\nClient has not responded yet!\nPlease follow up manually via Outlook.\n\n👤 Client: {{ $('Code in JavaScript').first().json.client_name }}\n📧 Email: {{ $('Code in JavaScript').first().json.client_email }}\n📍 Route: {{ $('Code in JavaScript').first().json.source_location }} → {{ $('Code in JavaScript').first().json.destination_location }}\n\n⚠️ Send follow up email manually!",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2800, -80],
+      "id": "78ffb87b-dacd-43f5-9bb9-579fb6c6f243",
+      "name": "Send a text message4",
+      "credentials": {
+        "telegramApi": {
+          "id": "ADD_YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "ADD_YOUR_SALES_TEAM_CHAT_ID",
+        "text": "=🎉 DEAL CLOSED!\n\nPlease mark the status:\n\n✅ WON: {{ $execution.resumeUrl }}&action=won\n❌ LOST: {{ $execution.resumeUrl }}&action=lost",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2800, -272],
+      "id": "aa20e708-7a12-4c6c-93cc-0ca3a146fda0",
+      "name": "Send a text message5",
+      "credentials": {
+        "telegramApi": {
+          "id": "ADD_YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Microsoft Outlook Trigger": {
+      "main": [[{ "node": "If2", "type": "main", "index": 0 }]]
+    },
+    "If2": {
+      "main": [
+        [{ "node": "Message a model", "type": "main", "index": 0 }],
+        [{ "node": "No Operation, do nothing", "type": "main", "index": 0 }]
+      ]
+    },
+    "Message a model": {
+      "main": [[{ "node": "Code in JavaScript", "type": "main", "index": 0 }]]
+    },
+    "Code in JavaScript": {
+      "main": [[{ "node": "Send a text message", "type": "main", "index": 0 }]]
+    },
+    "Send a text message": {
+      "main": [[{ "node": "Wait", "type": "main", "index": 0 }]]
+    },
+    "Wait": {
+      "main": [[{ "node": "If", "type": "main", "index": 0 }]]
+    },
+    "If": {
+      "main": [
+        [{ "node": "Send a text message1", "type": "main", "index": 0 }],
+        [{ "node": "Send a text message2", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send a text message1": {
+      "main": [[{ "node": "Wait1", "type": "main", "index": 0 }]]
+    },
+    "Wait1": {
+      "main": [[{ "node": "Code in JavaScript1", "type": "main", "index": 0 }]]
+    },
+    "Code in JavaScript1": {
+      "main": [[{ "node": "Send a text message3", "type": "main", "index": 0 }]]
+    },
+    "Send a text message3": {
+      "main": [[{ "node": "Wait2", "type": "main", "index": 0 }]]
+    },
+    "Wait2": {
+      "main": [[{ "node": "Message a model1", "type": "main", "index": 0 }]]
+    },
+    "Message a model1": {
+      "main": [[{ "node": "Send a message", "type": "main", "index": 0 }]]
+    },
+    "Send a message": {
+      "main": [[{ "node": "Wait3", "type": "main", "index": 0 }]]
+    },
+    "Wait3": {
+      "main": [[{ "node": "If1", "type": "main", "index": 0 }]]
+    },
+    "If1": {
+      "main": [
+        [{ "node": "Send a text message5", "type": "main", "index": 0 }],
+        [{ "node": "Send a text message4", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send a text message4": {
+      "main": [[]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
